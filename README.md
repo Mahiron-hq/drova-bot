@@ -2,186 +2,31 @@
 
 # Drova Bot
 
-**Telegram bot that watches Drova cloud gaming stations and tells you when they become free**
-<br>
-**Telegram-бот, который следит за станциями облачного гейминга Drova и сообщает, когда они освобождаются**
-
-[![Release](https://img.shields.io/github/v/release/Mahiron-hq/drova-bot?style=flat-square)](https://github.com/Mahiron-hq/drova-bot/releases/latest)
-[![CI](https://img.shields.io/github/actions/workflow/status/Mahiron-hq/drova-bot/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/Mahiron-hq/drova-bot/actions/workflows/ci.yml)
-[![License](https://img.shields.io/badge/license-CC%20BY--NC--SA%204.0-blue?style=flat-square)](LICENSE)
-[![Platform](https://img.shields.io/badge/platform-Linux%20server-555?style=flat-square)](#installation)
-[![Rust](https://img.shields.io/badge/rust-1.99-orange?style=flat-square)](https://www.rust-lang.org)
-
-### [Open the bot / Открыть бота](https://t.me/drova_servers_bot) · [Download / Скачать](https://github.com/Mahiron-hq/drova-bot/releases/latest)
-
-**[English](#english)** · **[Русский](#русский)**
-
-</div>
-
-| | |
-|---|---|
-| Bot | [@drova_servers_bot](https://t.me/drova_servers_bot) |
-| Platform | Linux x86_64 server (static binary), any systemd distribution |
-| License | CC BY-NC-SA 4.0 |
-| Download | [Releases](https://github.com/Mahiron-hq/drova-bot/releases/latest) |
-| Language | Russian (bot interface) |
-
 ---
 
-## English
+<p align="center">
+<b>Telegram-бот, который следит за станциями облачного гейминга Drova и сообщает, когда они освобождаются</b><br>
+<b>Telegram bot that watches Drova cloud gaming stations and tells you when they become free</b>
+</p>
 
-Drova Bot watches stations of the [Drova](https://drova.io) cloud gaming service and sends a Telegram message the moment a station you follow becomes free. You subscribe by sending a station link; the bot polls the public Drova API every 30 seconds and keeps a history of every station.
+<p align="center">
+<a href="https://github.com/Mahiron-hq/drova-bot/releases/latest"><img src="https://img.shields.io/github/v/release/Mahiron-hq/drova-bot?style=flat-square" alt="Release"></a>
+<a href="https://github.com/Mahiron-hq/drova-bot/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Mahiron-hq/drova-bot/ci.yml?branch=main&style=flat-square&label=CI" alt="CI"></a>
+<a href="LICENSE"><img src="https://img.shields.io/badge/license-CC%20BY--NC--SA%204.0-green?style=flat-square" alt="License"></a>
+<a href="#установка"><img src="https://img.shields.io/badge/platform-Linux%20server-555?style=flat-square" alt="Platform"></a>
+<a href="https://www.rust-lang.org"><img src="https://img.shields.io/badge/Rust-1.99-orange?style=flat-square" alt="Rust"></a>
+</p>
 
-The bot is for players who wait for a particular station and for merchants who run stations and want to know what happens to them. To use it, just open [@drova_servers_bot](https://t.me/drova_servers_bot); the rest of this page is mostly for those who want to run their own copy.
+<p align="center">
+<a href="https://github.com/Mahiron-hq/drova-bot/releases/latest"><img src="https://img.shields.io/badge/Download-latest-blue?style=for-the-badge" alt="Download"></a>
+<a href="https://t.me/drova_servers_bot"><img src="https://img.shields.io/badge/Open-t.me%2Fdrova__servers__bot-2ea44f?style=for-the-badge" alt="Open t.me/drova_servers_bot"></a>
+</p>
 
-### Contents
+<p align="center">
+<b><a href="#русский">Русский</a></b> · <b><a href="#english">English</a></b>
+</p>
 
-- [Why Drova Bot](#why-drova-bot)
-- [What the bot can do](#what-the-bot-can-do)
-- [Version 2 compared with the Python bot](#version-2-compared-with-the-python-bot)
-- [How to use](#how-to-use)
-- [Installation](#installation)
-- [Configuration](#configuration)
-- [Limitations](#limitations)
-- [Privacy, license and rights](#privacy)
-
-### Why Drova Bot
-
-#### 1. You learn about a free station first
-
-A popular station is free for a minute or two. The bot checks every station with subscribers every 30 seconds and sends the message right away. If somebody takes the station within 5 minutes, the message edits itself to "already taken, playing X", so you do not open a station that is busy again.
-
-#### 2. The states match drova.io
-
-Station states are read the same way the site reads them: "ready", "busy" (including a client that is still connecting) and "offline". The game shown for a busy station is the one being played now; after the session it becomes the game of the last session. The rules were checked against the site code and three hours of observing real stations.
-
-#### 3. Everything about a station in one card
-
-The card shows the status and for how long, the current or last game and the session length, city, number of games, hardware (processor, video cards, memory), the description from drova.io and your own comment. From the card you open the history, share a one-click subscribe link, or remove the station.
-
-#### 4. Tools for merchants
-
-Merchants get a message when a station is free but still hidden from players, can turn on "session started" and "went offline" alerts per station, and see 7-day statistics: load, sessions, idle time, peak hours and top games.
-
-#### 5. Made for a server
-
-One static binary without OpenSSL, SQLite with automatic versioned migrations and a backup before each migration, a systemd watchdog, a persistent message queue that respects Telegram limits, and admin alerts when the Drova API fails.
-
-#### 6. Public source code and little data
-
-The source code is public under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): you may use, change and share it for non-commercial purposes, with attribution and under the same license. The bot stores only your Telegram ID, subscriptions, comments and settings, and `/forget` deletes all of it at once.
-
-### What the bot can do
-
-- **Notifications:** when a station became free or came back online, with the game of the last session and how long it lasted; the message updates itself if the station is taken again within 5 minutes.
-- **Status and list:** `/status` and `/list` show every subscription with an icon, the waiting count and the current game of busy stations. Only bot users are counted as waiting. The data is never older than one polling round.
-- **Station card:** history, comment, share link, removal, a link to drova.io, hardware and description.
-- **History:** status changes for the last 24 hours with games for everyone; 7-day statistics for merchants and the admin.
-- **Deleted stations:** if Drova answers "not found" for an hour, the bot asks whether to remove the station. A deleted station is checked once an hour; if it comes back, you get a message; if not, the subscription is removed after 30 days.
-- **Quiet time:** silence for 3, 8 or 24 hours or until turned off, and quiet hours in your own time zone, when messages arrive without sound.
-- **Subscriptions:** up to 5 for players and 20 for merchants by default, export and import with comments, one-click links `t.me/drova_servers_bot?start=<station uuid>` that a merchant can put into the station description.
-- **For the admin:** statistics, recent errors, a broadcast with confirmation, an alert when the Drova API is down or returns an unknown station state.
-
-### Version 2 compared with the Python bot
-
-Version 1 was written in Python; its code is kept in the [`python`](https://github.com/Mahiron-hq/drova-bot/tree/python) branch and is no longer updated.
-
-| | 1.0 (Python) | 2.0 (Rust) |
-|---|---|---|
-| Polling interval | 60 seconds | 30 seconds |
-| Game of the session | No | Current game in lists, last game in notifications and the card |
-| Station card | No | Status, game, hardware, description, history, sharing |
-| Message when a station is taken again | "Already taken" mark | The same mark with the game being played |
-| Merchant alerts | Hidden free stations | Also "session started" and "went offline" per station |
-| Merchant statistics for 7 days | Average session and idle time | Also load, number of sessions, peak hours and top games |
-| Quiet hours and time zone | No | Yes |
-| Deleted stations | Checked forever | Question to subscribers, hourly checks, removal after 30 days |
-| Message delivery | Direct sending | Persistent queue with Telegram limits and retries |
-| Database | Original schema | Versioned migrations; the old database is converted without loss |
-| Running on a server | Python with dependencies | One static binary, systemd watchdog |
-
-### How to use
-
-1. Open [@drova_servers_bot](https://t.me/drova_servers_bot) and press "Start".
-2. Choose a role: player or merchant. It can be changed later with `/role`.
-3. Send a station link like `https://drova.io/stations/<uuid>`. You can send several links in one message.
-4. Wait for the message. `/status` shows all stations at once, `/list` opens the cards.
-5. Settings, silence and quiet hours are in `/settings`, full help is in `/help`.
-
-### Installation
-
-This is needed only to run your own copy of the bot. Requirements: Linux x86_64 with systemd and a bot token from [@BotFather](https://t.me/BotFather).
-
-1. Download `drova-bot-<version>-linux-x86_64.tar.gz` and `SHA256SUMS.txt` from [Releases](https://github.com/Mahiron-hq/drova-bot/releases/latest) and check the hash: `sha256sum -c SHA256SUMS.txt --ignore-missing`.
-2. Unpack and install the binary: `sudo install -m 755 drova-bot /usr/local/bin/drova-bot`.
-3. Create a user and a data folder: `sudo useradd --system --home /var/lib/drova-bot drova-bot && sudo install -d -o drova-bot -m 750 /var/lib/drova-bot`.
-4. Create the config: `sudo install -d -m 755 /etc/drova-bot && sudo install -m 600 deploy/drova-bot.env.example /etc/drova-bot/drova-bot.env`, then set `BOT_TOKEN` and `ADMIN_IDS` in it. The file stays readable only by root.
-5. Install [`deploy/drova-bot.service`](deploy/drova-bot.service) into `/etc/systemd/system/` and run `sudo systemctl daemon-reload && sudo systemctl enable --now drova-bot`.
-6. Daily backups (recommended): install `sqlite3` (`sudo apt install sqlite3`), then `sudo install -m 755 deploy/drova-backup /usr/local/sbin/drova-backup`, copy [`drova-backup.service`](deploy/drova-backup.service) and [`drova-backup.timer`](deploy/drova-backup.timer) into `/etc/systemd/system/` and run `sudo systemctl daemon-reload && sudo systemctl enable --now drova-backup.timer`. Check it once with `sudo systemctl start drova-backup && ls -l /var/backups/drova-bot`. If `DATABASE_PATH` differs from the example, set `Environment=SRC=<path>` in the service. To restore, stop the bot, copy a backup over the database file, delete the `-wal` and `-shm` files next to it, give it to the `drova-bot` user and start the bot.
-
-Logs: `journalctl -u drova-bot -f`.
-
-#### Moving from the Python bot
-
-Convert the old database once, while the old bot is stopped:
-
-```sh
-drova-bot migrate-legacy drova_monitor.old.sqlite3 drova_monitor.sqlite3
-```
-
-The old file is not changed. Users, roles, silence, subscriptions, comments, status history of the last 90 days and the weekly reminder state are moved. Read-only views `monitoring`, `user_settings` and `server_comments` keep the old column names for external tools.
-
-#### Build from source
-
-```sh
-cargo build --release
-cargo test
-```
-
-Release binaries are built by GitHub Actions as static `x86_64-unknown-linux-musl` executables.
-
-### Configuration
-
-All settings come from environment variables (or a `.env` file in the working directory).
-
-| Variable | Default | Meaning |
-|---|---|---|
-| `BOT_TOKEN` | required | Telegram bot token |
-| `DATABASE_PATH` | `drova_monitor.sqlite3` | SQLite database file |
-| `ADMIN_IDS` | empty | Telegram IDs of admins, comma separated |
-| `POLL_INTERVAL_SECONDS` | `30` | Pause between polling rounds |
-| `POLL_CONCURRENCY` | `5` | Parallel requests to the Drova API |
-| `REQUEST_DELAY_SECONDS` | `0.7` | Pause after each request |
-| `HTTP_TIMEOUT_SECONDS` | `15` | Drova API timeout |
-| `MAX_SUBSCRIPTIONS_USER` | `5` | Subscription limit for players |
-| `MAX_SUBSCRIPTIONS_MERCHANT` | `20` | Subscription limit for merchants |
-| `DONATE_TEXT_FILE` | empty | Telegram HTML file shown by `/donate` |
-| `WEEKLY_REMINDER_FILE` | empty | Telegram HTML file sent on Mondays at 19:00 Moscow time |
-| `ALLOWED_CHAT_IDS` | empty | Test mode: the bot sends nothing outside these chats |
-| `LOG_LEVEL` | `INFO` | `ERROR`, `WARN`, `INFO`, `DEBUG` |
-
-### Limitations
-
-- The bot uses only the public Drova API. Session history, earnings and other data of a merchant account are not available to it at the moment.
-- A status change reaches you within one polling round (30 seconds by default) plus Telegram delivery time.
-- While a client is connecting (up to 2-3 minutes), the station is already shown as busy, even if the connection fails later.
-- The bot interface is in Russian only.
-
-### Privacy
-
-The bot stores only Telegram IDs, subscriptions, comments and settings, keeps sent messages for 30 days and station history for 90 days. Details: [PRIVACY.md](PRIVACY.md).
-
-### Disclaimer
-
-The bot is provided "as is", without warranty. A message may come late or not at all if Drova or Telegram are unavailable.
-
-Drova Bot is an independent project with public source code. It is not affiliated with or endorsed by Drova. The name Drova is used only to indicate what the bot works with.
-
-### License
-
-[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) (Attribution-NonCommercial-ShareAlike 4.0 International), see [LICENSE](LICENSE). Reporting a vulnerability: [SECURITY.md](SECURITY.md). Changes: [CHANGELOG.md](CHANGELOG.md). The Python version: [`python`](https://github.com/Mahiron-hq/drova-bot/tree/python) branch.
-
-If the bot is useful to you, a star on GitHub helps the project.
+</div>
 
 ---
 
@@ -191,16 +36,20 @@ Drova Bot следит за станциями сервиса облачного
 
 Бот нужен игрокам, которые ждут конкретную станцию, и мерчантам, которые держат станции и хотят знать, что с ними происходит. Чтобы пользоваться ботом, достаточно открыть [@drova_servers_bot](https://t.me/drova_servers_bot). Остальная часть страницы в основном для тех, кто хочет запустить свою копию.
 
+История изменений: [CHANGELOG.md](CHANGELOG.md). Если бот вам полезен, поставьте звезду репозиторию на GitHub, это помогает проекту.
+
 ### Содержание
 
 - [Почему Drova Bot](#почему-drova-bot)
 - [Что умеет бот](#что-умеет-бот)
 - [Версия 2 в сравнении с Python-ботом](#версия-2-в-сравнении-с-python-ботом)
-- [Как пользоваться](#как-пользоваться)
 - [Установка](#установка)
+- [Как пользоваться](#как-пользоваться)
 - [Настройки](#настройки)
 - [Ограничения](#ограничения)
-- [Конфиденциальность, лицензия и права](#конфиденциальность)
+- [Конфиденциальность](#конфиденциальность)
+- [Сборка из исходников](#сборка-из-исходников)
+- [Отказ от ответственности](#отказ-от-ответственности)
 
 ### Почему Drova Bot
 
@@ -257,14 +106,6 @@ Drova Bot следит за станциями сервиса облачного
 | База данных | Исходная схема | Миграции по версиям, старая база переносится без потерь |
 | Запуск на сервере | Python с зависимостями | Один статический бинарник, watchdog systemd |
 
-### Как пользоваться
-
-1. Откройте [@drova_servers_bot](https://t.me/drova_servers_bot) и нажмите «Запустить».
-2. Выберите роль: пользователь или мерчант. Сменить её можно позже через `/role`.
-3. Пришлите ссылку на станцию вида `https://drova.io/stations/<uuid>`. Можно прислать несколько ссылок одним сообщением.
-4. Ждите сообщения. `/status` показывает все станции сразу, `/list` открывает карточки.
-5. Настройки, тишина и тихие часы в `/settings`, полная справка в `/help`.
-
 ### Установка
 
 Нужна, только если вы хотите запустить свою копию бота. Требования: Linux x86_64 с systemd и токен бота от [@BotFather](https://t.me/BotFather).
@@ -288,14 +129,13 @@ drova-bot migrate-legacy drova_monitor.old.sqlite3 drova_monitor.sqlite3
 
 Старый файл не меняется. Переносятся пользователи, роли, тишина, подписки, комментарии, история статусов за последние 90 дней и состояние еженедельной рассылки. Представления `monitoring`, `user_settings` и `server_comments` сохраняют старые имена колонок для внешних инструментов.
 
-#### Сборка из исходников
+### Как пользоваться
 
-```sh
-cargo build --release
-cargo test
-```
-
-Бинарники релизов собирает GitHub Actions как статические исполняемые файлы `x86_64-unknown-linux-musl`.
+1. Откройте [@drova_servers_bot](https://t.me/drova_servers_bot) и нажмите «Запустить».
+2. Выберите роль: пользователь или мерчант. Сменить её можно позже через `/role`.
+3. Пришлите ссылку на станцию вида `https://drova.io/stations/<uuid>`. Можно прислать несколько ссылок одним сообщением.
+4. Ждите сообщения. `/status` показывает все станции сразу, `/list` открывает карточки.
+5. Настройки, тишина и тихие часы в `/settings`, полная справка в `/help`.
 
 ### Настройки
 
@@ -326,7 +166,16 @@ cargo test
 
 ### Конфиденциальность
 
-Бот хранит только Telegram ID, подписки, комментарии и настройки, отправленные сообщения держит 30 дней, историю станций 90 дней. Подробно: [PRIVACY.md](PRIVACY.md).
+Бот хранит только Telegram ID, подписки, комментарии и настройки, отправленные сообщения держит 30 дней, историю станций 90 дней. Подробно: [PRIVACY.md](PRIVACY.md). Сообщить об уязвимости: [SECURITY.md](SECURITY.md).
+
+### Сборка из исходников
+
+```sh
+cargo build --release
+cargo test
+```
+
+Бинарники релизов собирает GitHub Actions как статические исполняемые файлы `x86_64-unknown-linux-musl`.
 
 ### Отказ от ответственности
 
@@ -334,18 +183,171 @@ cargo test
 
 Drova Bot – независимый проект с открытым кодом. Он не связан с Drova и не одобрен ею. Название Drova упоминается только для обозначения того, с чем работает бот.
 
-### Лицензия
+---
 
-[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) (Attribution-NonCommercial-ShareAlike 4.0 International), см. [LICENSE](LICENSE). Сообщить об уязвимости: [SECURITY.md](SECURITY.md). История изменений: [CHANGELOG.md](CHANGELOG.md). Версия на Python: ветка [`python`](https://github.com/Mahiron-hq/drova-bot/tree/python).
+## English
 
-Если бот вам полезен, поставьте звезду репозиторию на GitHub, это помогает проекту.
+Drova Bot watches stations of the [Drova](https://drova.io) cloud gaming service and sends a Telegram message the moment a station you follow becomes free. You subscribe by sending a station link; the bot polls the public Drova API every 30 seconds and keeps a history of every station.
+
+The bot is for players who wait for a particular station and for merchants who run stations and want to know what happens to them. To use it, just open [@drova_servers_bot](https://t.me/drova_servers_bot); the rest of this page is mostly for those who want to run their own copy.
+
+Changes: [CHANGELOG.md](CHANGELOG.md). If the bot is useful to you, a star on GitHub helps the project.
+
+### Contents
+
+- [Why Drova Bot](#why-drova-bot)
+- [What the bot can do](#what-the-bot-can-do)
+- [Version 2 compared with the Python bot](#version-2-compared-with-the-python-bot)
+- [Installation](#installation)
+- [How to use](#how-to-use)
+- [Configuration](#configuration)
+- [Limitations](#limitations)
+- [Privacy](#privacy)
+- [Build from source](#build-from-source)
+- [Disclaimer](#disclaimer)
+
+### Why Drova Bot
+
+#### 1. You learn about a free station first
+
+A popular station is free for a minute or two. The bot checks every station with subscribers every 30 seconds and sends the message right away. If somebody takes the station within 5 minutes, the message edits itself to "already taken, playing X", so you do not open a station that is busy again.
+
+#### 2. The states match drova.io
+
+Station states are read the same way the site reads them: "ready", "busy" (including a client that is still connecting) and "offline". The game shown for a busy station is the one being played now; after the session it becomes the game of the last session. The rules were checked against the site code and three hours of observing real stations.
+
+#### 3. Everything about a station in one card
+
+The card shows the status and for how long, the current or last game and the session length, city, number of games, hardware (processor, video cards, memory), the description from drova.io and your own comment. From the card you open the history, share a one-click subscribe link, or remove the station.
+
+#### 4. Tools for merchants
+
+Merchants get a message when a station is free but still hidden from players, can turn on "session started" and "went offline" alerts per station, and see 7-day statistics: load, sessions, idle time, peak hours and top games.
+
+#### 5. Made for a server
+
+One static binary without OpenSSL, SQLite with automatic versioned migrations and a backup before each migration, a systemd watchdog, a persistent message queue that respects Telegram limits, and admin alerts when the Drova API fails.
+
+#### 6. Public source code and little data
+
+The source code is public under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): you may use, change and share it for non-commercial purposes, with attribution and under the same license. The bot stores only your Telegram ID, subscriptions, comments and settings, and `/forget` deletes all of it at once.
+
+### What the bot can do
+
+- **Notifications:** when a station became free or came back online, with the game of the last session and how long it lasted; the message updates itself if the station is taken again within 5 minutes.
+- **Status and list:** `/status` and `/list` show every subscription with an icon, the waiting count and the current game of busy stations. Only bot users are counted as waiting. The data is never older than one polling round.
+- **Station card:** history, comment, share link, removal, a link to drova.io, hardware and description.
+- **History:** status changes for the last 24 hours with games for everyone; 7-day statistics for merchants and the admin.
+- **Deleted stations:** if Drova answers "not found" for an hour, the bot asks whether to remove the station. A deleted station is checked once an hour; if it comes back, you get a message; if not, the subscription is removed after 30 days.
+- **Quiet time:** silence for 3, 8 or 24 hours or until turned off, and quiet hours in your own time zone, when messages arrive without sound.
+- **Subscriptions:** up to 5 for players and 20 for merchants by default, export and import with comments, one-click links `t.me/drova_servers_bot?start=<station uuid>` that a merchant can put into the station description.
+- **For the admin:** statistics, recent errors, a broadcast with confirmation, an alert when the Drova API is down or returns an unknown station state.
+
+### Version 2 compared with the Python bot
+
+Version 1 was written in Python; its code is kept in the [`python`](https://github.com/Mahiron-hq/drova-bot/tree/python) branch and is no longer updated.
+
+| | 1.0 (Python) | 2.0 (Rust) |
+|---|---|---|
+| Polling interval | 60 seconds | 30 seconds |
+| Game of the session | No | Current game in lists, last game in notifications and the card |
+| Station card | No | Status, game, hardware, description, history, sharing |
+| Message when a station is taken again | "Already taken" mark | The same mark with the game being played |
+| Merchant alerts | Hidden free stations | Also "session started" and "went offline" per station |
+| Merchant statistics for 7 days | Average session and idle time | Also load, number of sessions, peak hours and top games |
+| Quiet hours and time zone | No | Yes |
+| Deleted stations | Checked forever | Question to subscribers, hourly checks, removal after 30 days |
+| Message delivery | Direct sending | Persistent queue with Telegram limits and retries |
+| Database | Original schema | Versioned migrations; the old database is converted without loss |
+| Running on a server | Python with dependencies | One static binary, systemd watchdog |
+
+### Installation
+
+This is needed only to run your own copy of the bot. Requirements: Linux x86_64 with systemd and a bot token from [@BotFather](https://t.me/BotFather).
+
+1. Download `drova-bot-<version>-linux-x86_64.tar.gz` and `SHA256SUMS.txt` from [Releases](https://github.com/Mahiron-hq/drova-bot/releases/latest) and check the hash: `sha256sum -c SHA256SUMS.txt --ignore-missing`.
+2. Unpack and install the binary: `sudo install -m 755 drova-bot /usr/local/bin/drova-bot`.
+3. Create a user and a data folder: `sudo useradd --system --home /var/lib/drova-bot drova-bot && sudo install -d -o drova-bot -m 750 /var/lib/drova-bot`.
+4. Create the config: `sudo install -d -m 755 /etc/drova-bot && sudo install -m 600 deploy/drova-bot.env.example /etc/drova-bot/drova-bot.env`, then set `BOT_TOKEN` and `ADMIN_IDS` in it. The file stays readable only by root.
+5. Install [`deploy/drova-bot.service`](deploy/drova-bot.service) into `/etc/systemd/system/` and run `sudo systemctl daemon-reload && sudo systemctl enable --now drova-bot`.
+6. Daily backups (recommended): install `sqlite3` (`sudo apt install sqlite3`), then `sudo install -m 755 deploy/drova-backup /usr/local/sbin/drova-backup`, copy [`drova-backup.service`](deploy/drova-backup.service) and [`drova-backup.timer`](deploy/drova-backup.timer) into `/etc/systemd/system/` and run `sudo systemctl daemon-reload && sudo systemctl enable --now drova-backup.timer`. Check it once with `sudo systemctl start drova-backup && ls -l /var/backups/drova-bot`. If `DATABASE_PATH` differs from the example, set `Environment=SRC=<path>` in the service. To restore, stop the bot, copy a backup over the database file, delete the `-wal` and `-shm` files next to it, give it to the `drova-bot` user and start the bot.
+
+Logs: `journalctl -u drova-bot -f`.
+
+#### Moving from the Python bot
+
+Convert the old database once, while the old bot is stopped:
+
+```sh
+drova-bot migrate-legacy drova_monitor.old.sqlite3 drova_monitor.sqlite3
+```
+
+The old file is not changed. Users, roles, silence, subscriptions, comments, status history of the last 90 days and the weekly reminder state are moved. Read-only views `monitoring`, `user_settings` and `server_comments` keep the old column names for external tools.
+
+### How to use
+
+1. Open [@drova_servers_bot](https://t.me/drova_servers_bot) and press "Start".
+2. Choose a role: player or merchant. It can be changed later with `/role`.
+3. Send a station link like `https://drova.io/stations/<uuid>`. You can send several links in one message.
+4. Wait for the message. `/status` shows all stations at once, `/list` opens the cards.
+5. Settings, silence and quiet hours are in `/settings`, full help is in `/help`.
+
+### Configuration
+
+All settings come from environment variables (or a `.env` file in the working directory).
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `BOT_TOKEN` | required | Telegram bot token |
+| `DATABASE_PATH` | `drova_monitor.sqlite3` | SQLite database file |
+| `ADMIN_IDS` | empty | Telegram IDs of admins, comma separated |
+| `POLL_INTERVAL_SECONDS` | `30` | Pause between polling rounds |
+| `POLL_CONCURRENCY` | `5` | Parallel requests to the Drova API |
+| `REQUEST_DELAY_SECONDS` | `0.7` | Pause after each request |
+| `HTTP_TIMEOUT_SECONDS` | `15` | Drova API timeout |
+| `MAX_SUBSCRIPTIONS_USER` | `5` | Subscription limit for players |
+| `MAX_SUBSCRIPTIONS_MERCHANT` | `20` | Subscription limit for merchants |
+| `DONATE_TEXT_FILE` | empty | Telegram HTML file shown by `/donate` |
+| `WEEKLY_REMINDER_FILE` | empty | Telegram HTML file sent on Mondays at 19:00 Moscow time |
+| `ALLOWED_CHAT_IDS` | empty | Test mode: the bot sends nothing outside these chats |
+| `LOG_LEVEL` | `INFO` | `ERROR`, `WARN`, `INFO`, `DEBUG` |
+
+### Limitations
+
+- The bot uses only the public Drova API. Session history, earnings and other data of a merchant account are not available to it at the moment.
+- A status change reaches you within one polling round (30 seconds by default) plus Telegram delivery time.
+- While a client is connecting (up to 2-3 minutes), the station is already shown as busy, even if the connection fails later.
+- The bot interface is in Russian only.
+
+### Privacy
+
+The bot stores only Telegram IDs, subscriptions, comments and settings, keeps sent messages for 30 days and station history for 90 days. Details: [PRIVACY.md](PRIVACY.md). Reporting a vulnerability: [SECURITY.md](SECURITY.md).
+
+### Build from source
+
+```sh
+cargo build --release
+cargo test
+```
+
+Release binaries are built by GitHub Actions as static `x86_64-unknown-linux-musl` executables.
+
+### Disclaimer
+
+The bot is provided "as is", without warranty. A message may come late or not at all if Drova or Telegram are unavailable.
+
+Drova Bot is an independent project with public source code. It is not affiliated with or endorsed by Drova. The name Drova is used only to indicate what the bot works with.
+
+---
+
+## License / Лицензия
+
+- Код / Code: [CC BY-NC-SA 4.0](LICENSE)
 
 ---
 
 <div align="center">
-
-Copyright © 2026 Lev Burmistrov (Mahiron-hq)
+<sub>Copyright © 2026 Lev Burmistrov (Mahiron-hq)</sub>
 <br>
-Mahiron.HQ@protonmail.com | t.me/mahiron_hq
-
+<sub>Mahiron.HQ@protonmail.com | <a href="https://t.me/mahiron_hq">t.me/mahiron_hq</a></sub>
 </div>
