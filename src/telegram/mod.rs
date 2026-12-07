@@ -381,6 +381,7 @@ mod tests {
 
     #[tokio::test]
     async fn suppressed_outside_allowlist() {
+        #[allow(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
         let tg = Telegram::new(
             "1:AAAAAAAAAAAAAAAAAAAAAAAAAAAA",

@@ -95,6 +95,8 @@ fn out(line: &str) {
 }
 
 fn main() -> std::process::ExitCode {
+    // ring provider is deprecated since rustls 0.23.48 (no post-quantum kx).
+    #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let runtime = match tokio::runtime::Builder::new_multi_thread()

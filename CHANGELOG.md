@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [2.0.1] - 2026-12-08
+
+### Security
+
+- Updated `serde_json` to 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650).
+
+### Changed
+
+- Updated dependencies: `rustls` 0.23.48, `jiff` 1.1.0; replaced yanked `sha2` 0.11.2 and `pin-project-lite` 0.2.18.
+
 ## [2.0.0] - 2026-11-26
 
 The bot was rewritten from Python to Rust. Versions 1.x are the old Python bot, its code is kept in the [`python`](https://github.com/Mahiron-hq/drova-bot/tree/python) branch.
