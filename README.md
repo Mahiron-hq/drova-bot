@@ -12,6 +12,7 @@
 <p align="center">
 <a href="https://github.com/Mahiron-hq/drova-bot/releases/latest"><img src="https://img.shields.io/github/v/release/Mahiron-hq/drova-bot?style=flat-square" alt="Release"></a>
 <a href="https://github.com/Mahiron-hq/drova-bot/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Mahiron-hq/drova-bot/ci.yml?branch=main&style=flat-square&label=CI" alt="CI"></a>
+<a href="https://t.me/drova_servers_bot"><img src="https://img.shields.io/endpoint?url=https://mahiron.online/badges/drova-users.json&style=flat-square" alt="Users"></a>
 <a href="LICENSE"><img src="assets/badges/license.svg" alt="License"></a>
 <a href="#установка"><img src="assets/badges/platform.svg" alt="Platform"></a>
 <a href="https://www.rust-lang.org"><img src="assets/badges/rust.svg" alt="Rust"></a>
