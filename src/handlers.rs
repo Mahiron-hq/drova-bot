@@ -8,6 +8,7 @@ use crate::db::{AddResult, Outgoing, StationRow, SubFlag, UserFlag, UserRow};
 use crate::drova::Status;
 use crate::history;
 use crate::keyboards as kb;
+use crate::sender::COPY_KIND;
 use crate::telegram::{CallbackQuery, Inline, Markup, Message, TgError, Update};
 use crate::texts::{self, SubView};
 use crate::tz;
@@ -111,6 +112,9 @@ async fn message(app: &App, m: Message) -> Result<()> {
 }
 
 async fn message_inner(app: &App, u: &UserRow, chat: i64, m: &Message) -> Result<()> {
+    if broadcast_input(app, u, chat, m).await? {
+        return Ok(());
+    }
     if let Some(doc) = &m.document {
         if matches!(app.dialog(u.id).await, Some(Dialog::Import)) {
             return import_file(app, u, chat, doc).await;
@@ -162,6 +166,53 @@ async fn message_inner(app: &App, u: &UserRow, chat: i64, m: &Message) -> Result
         1 => subscribe(app, u, chat, &ids.remove(0)).await,
         _ => import_items(app, u, chat, ids.into_iter().map(|id| (id, None)).collect()).await,
     }
+}
+
+/// Takes any message as the broadcast while one is being prepared.
+async fn broadcast_input(app: &App, u: &UserRow, chat: i64, m: &Message) -> Result<bool> {
+    let confirming = match app.dialog(u.id).await {
+        Some(Dialog::Broadcast) => false,
+        Some(Dialog::BroadcastConfirm(_)) => true,
+        _ => return Ok(false),
+    };
+    let text = m.text.as_deref().map(str::trim).unwrap_or_default();
+    let menu = [
+        texts::BTN_STATUS,
+        texts::BTN_LIST,
+        texts::BTN_SETTINGS,
+        texts::BTN_HELP,
+    ];
+    if text.starts_with('/') || menu.contains(&text) {
+        return Ok(false);
+    }
+    if !app.cfg.is_admin(u.id) {
+        app.clear_dialog(u.id).await;
+    } else if confirming {
+        send(app, chat, texts::BROADCAST_PENDING, None).await;
+    } else if m.media_group_id.is_some() {
+        app.clear_dialog(u.id).await;
+        send(app, chat, texts::BROADCAST_ALBUM, None).await;
+    } else {
+        match app.tg.copy(chat, chat, m.message_id, false).await {
+            Ok(_) => {
+                let n = app.db.broadcast_targets().await?.len();
+                app.set_dialog(u.id, Dialog::BroadcastConfirm(m.message_id))
+                    .await;
+                send_inline(
+                    app,
+                    chat,
+                    &texts::broadcast_preview(n),
+                    kb::broadcast_confirm(),
+                )
+                .await;
+            }
+            Err(e) => {
+                tracing::info!(error = %e, "cannot copy the broadcast message");
+                send(app, chat, texts::BROADCAST_UNSUPPORTED, None).await;
+            }
+        }
+    }
+    Ok(true)
 }
 
 async fn command(app: &App, u: &UserRow, chat: i64, cmd: &str, arg: &str) -> Result<()> {
@@ -954,41 +1005,8 @@ async fn dialog_input(app: &App, u: &UserRow, chat: i64, d: Dialog, text: &str) 
             }
             None => send(app, chat, texts::TZ_BAD, None).await,
         },
-        Dialog::Broadcast => {
-            if !app.cfg.is_admin(u.id) {
-                app.clear_dialog(u.id).await;
-                return Ok(());
-            }
-            if text.chars().count() > 3500 {
-                send(
-                    app,
-                    chat,
-                    "Слишком длинный текст, максимум 3500 символов.",
-                    None,
-                )
-                .await;
-                return Ok(());
-            }
-            let n = app.db.broadcast_targets().await?.len();
-            app.set_dialog(u.id, Dialog::BroadcastConfirm(text.to_owned()))
-                .await;
-            send_inline(
-                app,
-                chat,
-                &texts::broadcast_preview(text, n),
-                kb::broadcast_confirm(),
-            )
-            .await;
-        }
-        Dialog::BroadcastConfirm(_) => {
-            send(
-                app,
-                chat,
-                "Подтвердите или отмените рассылку кнопкой выше. Отмена: /cancel",
-                None,
-            )
-            .await;
-        }
+        // Taken by broadcast_input.
+        Dialog::Broadcast | Dialog::BroadcastConfirm(_) => {}
     }
     Ok(())
 }
@@ -1469,12 +1487,12 @@ async fn callback_inner(
                 return Ok(alert(texts::ADMIN_ONLY));
             }
             match (yes, pending) {
-                (true, Some(Dialog::BroadcastConfirm(text))) => {
+                (true, Some(Dialog::BroadcastConfirm(message_id))) => {
                     let targets = app.db.broadcast_targets().await?;
-                    let body = html(&text);
+                    let source = crate::sender::copy_source(chat, message_id);
                     let msgs = targets
                         .iter()
-                        .map(|id| Outgoing::new("broadcast", *id, None, body.as_str(), None))
+                        .map(|id| Outgoing::new(COPY_KIND, *id, None, source.as_str(), None))
                         .collect::<Result<Vec<_>>>()?;
                     app.db.enqueue_all(&msgs, now()).await?;
                     app.wake_queue();

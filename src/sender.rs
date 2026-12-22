@@ -13,6 +13,17 @@ use crate::tz;
 use crate::util::now;
 
 const BATCH: i64 = 50;
+/// Queue kind whose text names the message to copy.
+pub const COPY_KIND: &str = "broadcast_copy";
+
+pub fn copy_source(chat_id: i64, message_id: i64) -> String {
+    format!("{chat_id}:{message_id}")
+}
+
+fn parse_source(s: &str) -> Option<(i64, i64)> {
+    let (chat, message) = s.split_once(':')?;
+    Some((chat.parse().ok()?, message.parse().ok()?))
+}
 const PER_CHAT_GAP: Duration = Duration::from_millis(1100);
 
 /// Messages in quiet hours arrive without sound.
@@ -71,6 +82,7 @@ async fn process(
         .drop_stale(
             &[
                 "broadcast",
+                COPY_KIND,
                 "weekly",
                 "unmute_report",
                 "gone",
@@ -122,10 +134,17 @@ async fn process(
                 .as_deref()
                 .and_then(|k| serde_json::from_str::<Inline>(k).ok())
                 .map(Markup::Inline);
-            let result = app
-                .tg
-                .send(row.chat_id, &row.text, markup.as_ref(), silent)
-                .await;
+            let result = if row.kind == COPY_KIND {
+                let Some((from, message_id)) = parse_source(&row.text) else {
+                    db.mark_dropped(row.id, "bad source", t).await?;
+                    continue;
+                };
+                app.tg.copy(row.chat_id, from, message_id, silent).await
+            } else {
+                app.tg
+                    .send(row.chat_id, &row.text, markup.as_ref(), silent)
+                    .await
+            };
             let t = now();
             match result {
                 Ok(message_id) => {
@@ -156,7 +175,9 @@ async fn process(
                     return Ok(());
                 }
                 Err(TgError::BadRequest(e))
-                    if e.contains("chat not found") || row.attempts >= 4 =>
+                    if e.contains("chat not found")
+                        || e.contains("message to copy not found")
+                        || row.attempts >= 4 =>
                 {
                     tracing::warn!(chat = row.chat_id, error = %e, "message dropped");
                     db.mark_dropped(row.id, &e, t).await?;
@@ -193,6 +214,12 @@ mod tests {
             show_game: true,
             blocked_at: None,
         }
+    }
+
+    #[test]
+    fn copy_source_round_trip() {
+        assert_eq!(parse_source(&copy_source(-5, 7)), Some((-5, 7)));
+        assert_eq!(parse_source("text"), None);
     }
 
     #[test]

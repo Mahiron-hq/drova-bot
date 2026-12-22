@@ -44,6 +44,8 @@ pub struct Message {
     pub chat: Chat,
     pub text: Option<String>,
     pub document: Option<Document>,
+    /// Set on every part of an album.
+    pub media_group_id: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]

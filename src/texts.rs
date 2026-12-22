@@ -1036,14 +1036,18 @@ pub fn admin(
     out
 }
 
-pub const BROADCAST_ASK: &str =
-    "Пришлите текст рассылки (обычный текст, до 3500 символов). Отмена: /cancel";
+pub const BROADCAST_ASK: &str = "Пришлите сообщение для рассылки. Его получат таким же: с оформлением, ссылками и вложением. Не удаляйте его, пока идёт отправка. Отмена: /cancel";
+pub const BROADCAST_PENDING: &str =
+    "Подтвердите или отмените рассылку кнопкой выше. Отмена: /cancel";
+pub const BROADCAST_ALBUM: &str =
+    "Альбомы не поддерживаются: пришлите одно вложение или текст. Начать заново: /broadcast";
+pub const BROADCAST_UNSUPPORTED: &str =
+    "Такое сообщение скопировать нельзя, пришлите другое. Отмена: /cancel";
 
-pub fn broadcast_preview(text: &str, n: usize) -> String {
+pub fn broadcast_preview(n: usize) -> String {
     format!(
-        "Предпросмотр рассылки для {}:\n\n{}",
-        users_count(n as i64),
-        html(text)
+        "Выше предпросмотр. Разослать для {}?",
+        users_count(n as i64)
     )
 }
 

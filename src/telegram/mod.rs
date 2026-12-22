@@ -211,6 +211,25 @@ impl Telegram {
         Ok(sent.message_id)
     }
 
+    /// Sends a copy of a message with its formatting and media.
+    pub async fn copy(
+        &self,
+        chat_id: i64,
+        from_chat_id: i64,
+        message_id: i64,
+        silent: bool,
+    ) -> Result<i64, TgError> {
+        self.check_chat("copyMessage", chat_id)?;
+        let body = json!({
+            "chat_id": chat_id,
+            "from_chat_id": from_chat_id,
+            "message_id": message_id,
+            "disable_notification": silent,
+        });
+        let sent: SentMessage = self.call("copyMessage", body).await?;
+        Ok(sent.message_id)
+    }
+
     pub async fn edit(
         &self,
         chat_id: i64,

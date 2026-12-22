@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
-## [2.0.2] - 2026-12-22
+## [2.0.2] - 2026-12-23
 
 ### Added
 
@@ -11,6 +11,7 @@ All notable changes to this project are documented in this file. The format is b
 ### Changed
 
 - `/list` with more than 5 stations is split into several messages.
+- A broadcast is a copy of the admin's message, so formatting, links and an attachment are kept.
 - Updated dependencies: `serde` 1.0.230 (1.0.229 was yanked), `jiff` 1.1.1, `tokio` 1.54.2, `rustls` 0.23.49, `tracing` 0.1.45.
 
 ### Fixed

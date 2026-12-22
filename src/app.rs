@@ -38,7 +38,7 @@ pub enum Dialog {
     Quiet,
     Tz,
     Broadcast,
-    BroadcastConfirm(String),
+    BroadcastConfirm(i64),
 }
 
 #[derive(Default)]
