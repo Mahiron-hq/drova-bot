@@ -31,6 +31,10 @@ use crate::config::Config;
 use crate::telegram::{BotCommand, Telegram, TgError};
 use crate::util::now;
 
+#[cfg(target_env = "musl")]
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 const USAGE: &str = "drova-bot - Telegram bot that watches Drova stations
 
 Usage:
@@ -303,6 +307,15 @@ async fn run() -> Result<()> {
     let app = Arc::new(App::new(cfg, db, tg, drova, username));
     app.health.last_updates.store(now(), Ordering::Relaxed);
     register_commands(&app).await;
+    // Left behind only when the process did not reach a normal exit.
+    let marker = app.cfg.database_path.with_extension("running");
+    if marker.exists() {
+        tracing::warn!("previous run did not stop cleanly");
+        app.alert_admins(texts::UNCLEAN_STOP).await;
+    }
+    if let Err(e) = std::fs::write(&marker, "") {
+        tracing::warn!(error = %e, "cannot create the run marker");
+    }
 
     let mut workers = JoinSet::new();
     workers.spawn(monitor::Monitor::new(app.clone()).run(shutdown.clone()));
@@ -367,6 +380,9 @@ async fn run() -> Result<()> {
     })
     .await;
     app.db.close().await;
+    if !worker_died {
+        let _ = std::fs::remove_file(&marker);
+    }
     tracing::info!("stopped");
     if worker_died {
         bail!("a background worker stopped unexpectedly");

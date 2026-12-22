@@ -284,8 +284,16 @@ impl Db {
     pub async fn open(path: &Path) -> Result<Self> {
         let pool = connect(path, true).await?;
         refuse_legacy(&pool).await?;
+        let before = user_version(&pool).await?;
         migrate(&pool, Some(path)).await?;
-        Ok(Self { pool })
+        if before == user_version(&pool).await? {
+            return Ok(Self { pool });
+        }
+        // Connections opened before a migration keep the old column list.
+        pool.close().await;
+        Ok(Self {
+            pool: connect(path, false).await?,
+        })
     }
 
     /// Fresh database for tests or for the legacy import.

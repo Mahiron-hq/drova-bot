@@ -140,13 +140,13 @@ impl Monitor {
                 .unwrap_or_default();
             tracing::warn!(error = %err, "Drova API looks down");
             self.app.health.api_down.store(true, Ordering::Relaxed);
-            self.admin_alert(&texts::api_down(&err)).await;
+            self.app.alert_admins(&texts::api_down(&err)).await;
         } else if !api_down && was_down && active_ok > 0 {
             tracing::info!("Drova API is back");
             self.app.health.api_down.store(false, Ordering::Relaxed);
             self.backoff = 1;
             self.streaks.clear();
-            self.admin_alert(texts::API_UP).await;
+            self.app.alert_admins(texts::API_UP).await;
         }
         if api_down {
             self.backoff = (self.backoff * 2).min(MAX_BACKOFF);
@@ -282,23 +282,10 @@ impl Monitor {
         let when = jiff::Timestamp::from_second(t)
             .map(|ts| ts.to_string())
             .unwrap_or_default();
-        self.admin_alert(&texts::admin_digest(&down, &up, &when, FAIL_STREAK_ALERT))
+        self.app
+            .alert_admins(&texts::admin_digest(&down, &up, &when, FAIL_STREAK_ALERT))
             .await;
         Ok(())
-    }
-
-    async fn admin_alert(&self, text: &str) {
-        let msgs: Vec<Outgoing> = self
-            .app
-            .cfg
-            .admin_ids
-            .iter()
-            .filter_map(|id| Outgoing::new("admin", *id, None, text, None).ok())
-            .collect();
-        if let Err(e) = self.app.db.enqueue_all(&msgs, now()).await {
-            tracing::error!(error = %e, "cannot queue admin alert");
-        }
-        self.app.wake_queue();
     }
 
     async fn process(&mut self, snap: &Snapshot, was_gone: bool) -> Result<()> {
@@ -309,13 +296,15 @@ impl Monitor {
                 .insert(snap.raw_state.to_ascii_uppercase())
         {
             tracing::warn!(state = %snap.raw_state, "unknown station state");
-            self.admin_alert(&texts::unknown_state(&snap.raw_state, &snap.name))
+            self.app
+                .alert_admins(&texts::unknown_state(&snap.raw_state, &snap.name))
                 .await;
         }
         if snap.published.is_none() && !self.published_missing {
             self.published_missing = true;
             tracing::warn!(name = %snap.name, "Drova sent no published flag");
-            self.admin_alert(&texts::published_missing(&snap.name))
+            self.app
+                .alert_admins(&texts::published_missing(&snap.name))
                 .await;
         }
         if let Some(p) = &snap.product_id {
@@ -359,7 +348,13 @@ impl Monitor {
         let suffix = texts::taken_suffix(st.status, game.as_deref());
         for (id, chat, message_id, text) in rows {
             let edited = texts::mark_taken(&text, &suffix);
-            match self.app.tg.edit(chat, message_id, &edited, None).await {
+            let keyboard = kb::open_station(&st.uuid);
+            match self
+                .app
+                .tg
+                .edit(chat, message_id, &edited, Some(&keyboard))
+                .await
+            {
                 Ok(()) | Err(TgError::Suppressed) => {}
                 Err(TgError::Forbidden(_)) => self.app.db.mark_blocked(chat, t).await?,
                 Err(TgError::BadRequest(e)) => {
@@ -379,52 +374,7 @@ impl Monitor {
         let st = &a.new;
         self.app.db.set_station_waiting(&st.uuid, st.status).await?;
         self.edit_taken(st, t).await?;
-        let Some(old) = &a.old else {
-            return Ok(());
-        };
-        let session_started = a.session_started;
-        let went_offline = st.status == Status::Offline && old.status != Status::Offline;
-        if !went_offline && !session_started {
-            return Ok(());
-        }
-        let game = match &st.product_id {
-            Some(p) if st.status == Status::Busy => self.app.title(p).await,
-            _ => None,
-        };
-        let mut msgs = Vec::new();
-        for (sub, user) in self.app.db.subs_for_station(&st.uuid).await? {
-            if !user.is_merchant || user.blocked_at.is_some() || user.mute_active(t) {
-                continue;
-            }
-            let comment = sub.comment.as_deref();
-            if session_started && sub.notify_busy {
-                let g = if user.show_game {
-                    game.as_deref()
-                } else {
-                    None
-                };
-                let text = texts::session_started(&st.name, &st.uuid, g, comment);
-                msgs.push(Outgoing::new(
-                    "session_start",
-                    user.id,
-                    Some(&st.uuid),
-                    text,
-                    Some(&kb::open_station(&st.uuid)),
-                )?);
-            }
-            if went_offline && sub.notify_offline {
-                let text = texts::went_offline(&st.name, &st.uuid, comment);
-                msgs.push(Outgoing::new(
-                    "offline",
-                    user.id,
-                    Some(&st.uuid),
-                    text,
-                    Some(&kb::open_station(&st.uuid)),
-                )?);
-            }
-        }
-        self.app.db.enqueue_all(&msgs, t).await?;
-        Ok(())
+        merchant_alerts(&self.app, a, t).await
     }
 
     async fn on_ready(&self, a: &Applied) -> Result<()> {
@@ -499,6 +449,58 @@ impl Monitor {
     }
 }
 
+/// "Session started" and "went offline" alerts for one status change.
+pub async fn merchant_alerts(app: &App, a: &Applied, t: i64) -> Result<()> {
+    let st = &a.new;
+    let Some(old) = &a.old else {
+        return Ok(());
+    };
+    let session_started = a.session_started;
+    let went_offline = st.status == Status::Offline && old.status != Status::Offline;
+    if a.stale || (!went_offline && !session_started) {
+        return Ok(());
+    }
+    let game = match &st.product_id {
+        Some(p) if st.status == Status::Busy => app.title(p).await,
+        _ => None,
+    };
+    let mut msgs = Vec::new();
+    for (sub, user) in app.db.subs_for_station(&st.uuid).await? {
+        if !user.is_merchant || user.blocked_at.is_some() || user.mute_active(t) {
+            continue;
+        }
+        let comment = sub.comment.as_deref();
+        if session_started && sub.notify_busy {
+            let g = if user.show_game {
+                game.as_deref()
+            } else {
+                None
+            };
+            let text = texts::session_started(&st.name, &st.uuid, g, comment);
+            msgs.push(Outgoing::new(
+                "session_start",
+                user.id,
+                Some(&st.uuid),
+                text,
+                Some(&kb::open_station(&st.uuid)),
+            )?);
+        }
+        if went_offline && sub.notify_offline {
+            let text = texts::went_offline(&st.name, &st.uuid, comment);
+            msgs.push(Outgoing::new(
+                "offline",
+                user.id,
+                Some(&st.uuid),
+                text,
+                Some(&kb::open_station(&st.uuid)),
+            )?);
+        }
+    }
+    app.db.enqueue_all(&msgs, t).await?;
+    app.wake_queue();
+    Ok(())
+}
+
 /// Messages telling subscribers that a station marked as deleted is on Drova again.
 pub async fn returned_notices(app: &App, uuid: &str, name: &str) -> Result<Vec<Outgoing>> {
     let mut out = Vec::new();
@@ -516,4 +518,62 @@ pub async fn returned_notices(app: &App, uuid: &str, name: &str) -> Result<Vec<O
         )?);
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ID: &str = "05225c83-dd3b-4c12-832b-48227262f960";
+
+    fn snap(raw: &str, at: i64) -> Snapshot {
+        let (status, known_state) = Status::from_raw(raw);
+        Snapshot {
+            uuid: ID.into(),
+            name: "PC".into(),
+            raw_state: raw.into(),
+            status,
+            known_state,
+            published: Some(true),
+            city: None,
+            product_id: None,
+            games_count: None,
+            description: None,
+            fetched_at: at,
+        }
+    }
+
+    async fn queued(app: &App, kind: &str) -> i64 {
+        sqlx::query_scalar("SELECT COUNT(*) FROM queue WHERE kind = ?")
+            .bind(kind)
+            .fetch_one(app.db.pool())
+            .await
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn notifies_subscriber_and_merchant_once() {
+        let app = crate::app::test_app().await;
+        let mut monitor = Monitor::new(app.clone());
+        monitor.process(&snap("LISTEN", 1), false).await.unwrap();
+        for (user, merchant) in [(1, false), (2, true)] {
+            app.db.touch_user(user, 1).await.unwrap();
+            app.db.set_role(user, merchant).await.unwrap();
+            app.db
+                .add_subscription(user, ID, merchant, 5, 1)
+                .await
+                .unwrap();
+        }
+        let sub = app.db.subs_for_user(2).await.unwrap().remove(0);
+        app.db
+            .toggle_sub_flag(2, sub.id, crate::db::SubFlag::Busy)
+            .await
+            .unwrap();
+        monitor.process(&snap("BUSY", 2), false).await.unwrap();
+        monitor.process(&snap("BUSY", 3), false).await.unwrap();
+        assert_eq!(queued(&app, "session_start").await, 1);
+        monitor.process(&snap("LISTEN", 4), false).await.unwrap();
+        monitor.process(&snap("LISTEN", 5), false).await.unwrap();
+        assert_eq!(queued(&app, "ready").await, 2);
+    }
 }

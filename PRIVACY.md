@@ -2,7 +2,7 @@
 
 Bot: [@drova_servers_bot](https://t.me/drova_servers_bot). Last updated: 2026-11-26.
 
-**[English](#english)** | **[Русский](#russian)**
+**[English](#english)** | **[Русский](#русский)**
 
 ## English
 
@@ -49,7 +49,7 @@ The data is stored on a server in Switzerland. It is not sold or shared with any
 
 Changes to this policy are published in this file; its history is visible in the repository.
 
-## Russian
+## Русский
 
 ### Кто управляет ботом
 

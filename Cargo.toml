@@ -26,6 +26,10 @@ tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "net", "t
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt", "std", "ansi"] }
 
+# The musl allocator lets the bot grow to hundreds of megabytes.
+[target.'cfg(target_env = "musl")'.dependencies]
+mimalloc = { version = "0.1", default-features = false }
+
 [lints.rust]
 unsafe_code = "forbid"
 

@@ -329,11 +329,8 @@ async fn start(app: &App, u: &UserRow, chat: i64, arg: &str) -> Result<()> {
     Ok(())
 }
 
-async fn list_view(app: &App, u: &UserRow) -> Result<Option<(String, Inline)>> {
+async fn list_pages(app: &App, u: &UserRow) -> Result<Vec<(String, Inline)>> {
     let (subs, titles, waiting) = app.sub_views(u).await?;
-    if subs.is_empty() {
-        return Ok(None);
-    }
     let views: Vec<SubView<'_>> = subs
         .iter()
         .map(|s| SubView {
@@ -347,21 +344,45 @@ async fn list_view(app: &App, u: &UserRow) -> Result<Option<(String, Inline)>> {
             waiting: waiting.get(&s.station.uuid).copied().unwrap_or(0),
         })
         .collect();
-    let text = texts::list(
-        &views,
-        app.limit_for(u),
-        u.mute_active(now()),
-        u.is_merchant,
-        now(),
-    );
-    Ok(Some((text, kb::list(&subs))))
+    Ok(views
+        .chunks(texts::LIST_PAGE)
+        .zip(subs.chunks(texts::LIST_PAGE))
+        .enumerate()
+        .map(|(page, (views, rows))| {
+            let text = texts::list(
+                views,
+                page,
+                subs.len(),
+                app.limit_for(u),
+                u.mute_active(now()),
+                u.is_merchant,
+                now(),
+            );
+            (text, kb::list(rows, page))
+        })
+        .collect())
+}
+
+/// The requested page, or the last one when the list got shorter.
+async fn list_view(app: &App, u: &UserRow, page: usize) -> Result<Option<(String, Inline)>> {
+    let mut pages = list_pages(app, u).await?;
+    let page = page.min(pages.len().saturating_sub(1));
+    Ok((!pages.is_empty()).then(|| pages.swap_remove(page)))
+}
+
+async fn page_of(app: &App, u: &UserRow, id: i64) -> Result<usize> {
+    let subs = app.db.subs_for_user(u.id).await?;
+    Ok(subs.iter().position(|s| s.id == id).unwrap_or(0) / texts::LIST_PAGE)
 }
 
 async fn list(app: &App, u: &UserRow, chat: i64) -> Result<()> {
     app.tg.typing(chat).await;
-    match list_view(app, u).await? {
-        Some((text, inline)) => send_inline(app, chat, &text, inline).await,
-        None => send(app, chat, texts::NO_SUBS, Some(&kb::main())).await,
+    let pages = list_pages(app, u).await?;
+    if pages.is_empty() {
+        send(app, chat, texts::NO_SUBS, Some(&kb::main())).await;
+    }
+    for (text, inline) in pages {
+        send_inline(app, chat, &text, inline).await;
     }
     Ok(())
 }
@@ -404,7 +425,8 @@ async fn card_view(app: &App, u: &UserRow, id: i64) -> Result<Option<(String, In
         now: now(),
         merchant: u.is_merchant,
     });
-    Ok(Some((text, kb::card(&sub, u.is_merchant))))
+    let page = page_of(app, u, id).await?;
+    Ok(Some((text, kb::card(&sub, u.is_merchant, page))))
 }
 
 async fn history_text(app: &App, u: &UserRow, st: &StationRow) -> Result<String> {
@@ -653,6 +675,10 @@ async fn fresh_station(app: &App, uuid: &str) -> Option<StationRow> {
             };
             if a.returned {
                 app.wake_queue();
+            }
+            // The monitor will not see this change again.
+            if let Err(e) = crate::monitor::merchant_alerts(app, &a, now()).await {
+                tracing::error!(uuid, error = format!("{e:#}"), "cannot queue alerts");
             }
             Some(a.new)
         }
@@ -969,8 +995,8 @@ async fn dialog_input(app: &App, u: &UserRow, chat: i64, d: Dialog, text: &str) 
 
 #[derive(Debug, PartialEq, Eq)]
 enum Cb {
-    ListRefresh,
-    ListBack,
+    ListRefresh(usize),
+    ListBack(usize),
     Card(i64),
     History(i64),
     CommentEdit(i64),
@@ -1004,8 +1030,10 @@ fn parse_cb(data: &str) -> Option<Cb> {
     let parts: Vec<&str> = data.split(':').collect();
     let id = |i: usize| parts.get(i).and_then(|s| s.parse::<i64>().ok());
     Some(match parts.as_slice() {
-        ["l" | "list", "r" | "refresh"] => Cb::ListRefresh,
-        ["l", "b"] => Cb::ListBack,
+        ["l" | "list", "r" | "refresh"] => Cb::ListRefresh(0),
+        ["l", "r", n] => Cb::ListRefresh(n.parse().ok()?),
+        ["l", "b"] => Cb::ListBack(0),
+        ["l", "b", n] => Cb::ListBack(n.parse().ok()?),
         ["c", _] => Cb::Card(id(1)?),
         ["h" | "history", _] => Cb::History(id(1)?),
         ["cm" | "comment", "a" | "e" | "add" | "edit", _] => Cb::CommentEdit(id(2)?),
@@ -1104,16 +1132,15 @@ async fn callback_inner(
     cb: Cb,
 ) -> Result<Answer> {
     Ok(match cb {
-        Cb::ListRefresh | Cb::ListBack => {
-            if cb == Cb::ListRefresh
-                && let Err(left) = app.cooldown(u.id, "refresh", REFRESH_COOLDOWN).await
-            {
+        Cb::ListRefresh(page) | Cb::ListBack(page) => {
+            let refresh = matches!(cb, Cb::ListRefresh(_));
+            if refresh && let Err(left) = app.cooldown(u.id, "refresh", REFRESH_COOLDOWN).await {
                 return Ok(toast(&format!("Подождите {left} с")));
             }
-            match list_view(app, u).await? {
+            match list_view(app, u, page).await? {
                 Some((t, k)) => {
                     edit(app, chat, mid, &t, Some(k)).await;
-                    if cb == Cb::ListRefresh {
+                    if refresh {
                         toast("Обновлено")
                     } else {
                         None
@@ -1256,8 +1283,9 @@ async fn callback_inner(
             None => alert(texts::SUB_NOT_FOUND),
         },
         Cb::DeleteYes(id) => {
+            let page = page_of(app, u, id).await?;
             let deleted = app.db.remove_sub(u.id, id).await?;
-            match list_view(app, u).await? {
+            match list_view(app, u, page).await? {
                 Some((t, k)) => edit(app, chat, mid, &t, Some(k)).await,
                 None => edit(app, chat, mid, "Подписок больше нет.", None).await,
             }
@@ -1593,8 +1621,9 @@ mod tests {
 
     #[test]
     fn callbacks_new_and_legacy() {
-        assert_eq!(parse_cb("l:r"), Some(Cb::ListRefresh));
-        assert_eq!(parse_cb("list:refresh"), Some(Cb::ListRefresh));
+        assert_eq!(parse_cb("l:r"), Some(Cb::ListRefresh(0)));
+        assert_eq!(parse_cb("list:refresh"), Some(Cb::ListRefresh(0)));
+        assert_eq!(parse_cb("l:b:2"), Some(Cb::ListBack(2)));
         assert_eq!(parse_cb("comment:del_yes:7"), Some(Cb::CommentDelYes(7)));
         assert_eq!(parse_cb("delete:3"), Some(Cb::DeleteNow(3)));
         assert_eq!(

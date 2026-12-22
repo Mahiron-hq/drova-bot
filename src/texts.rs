@@ -16,6 +16,7 @@ pub const REPO: &str = env!("CARGO_PKG_REPOSITORY");
 pub const COMMENT_MAX: usize = 500;
 pub const DESCRIPTION_MAX: usize = 500;
 const MAX_HISTORY_LINES: usize = 60;
+pub const LIST_PAGE: usize = 5;
 
 pub fn privacy_url() -> String {
     format!("{REPO}/blob/main/PRIVACY.md")
@@ -253,10 +254,23 @@ pub struct SubView<'a> {
     pub waiting: i64,
 }
 
-pub fn list(items: &[SubView<'_>], limit: i64, muted: bool, merchant: bool, now: i64) -> String {
+pub fn list(
+    items: &[SubView<'_>],
+    page: usize,
+    total: usize,
+    limit: i64,
+    muted: bool,
+    merchant: bool,
+    now: i64,
+) -> String {
+    let pages = total.div_ceil(LIST_PAGE);
+    let part = if pages > 1 {
+        format!(" (часть {}/{pages})", page + 1)
+    } else {
+        String::new()
+    };
     let mut out = format!(
-        "<b>Ваши подписки: {}/{limit}</b>\nРежим тишины: {}\n",
-        items.len(),
+        "<b>Ваши подписки: {total}/{limit}</b>{part}\nРежим тишины: {}\n",
         if muted {
             "включён"
         } else {
@@ -264,6 +278,7 @@ pub fn list(items: &[SubView<'_>], limit: i64, muted: bool, merchant: bool, now:
         }
     );
     for (i, v) in items.iter().enumerate() {
+        let i = page * LIST_PAGE + i;
         let st = &v.sub.station;
         if st.gone_at.is_some() {
             let _ = write!(
@@ -1085,6 +1100,12 @@ pub fn unknown_state(raw: &str, name: &str) -> String {
         html(name)
     )
 }
+
+pub fn high_memory(used_mb: u64) -> String {
+    format!("⚠️ Бот занимает {used_mb} МБ памяти, это намного больше обычного. Проверьте сервер.")
+}
+
+pub const UNCLEAN_STOP: &str = "⚠️ Прошлый запуск бота завершился аварийно (падение, нехватка памяти или сброс сервера). Бот запущен снова.";
 
 pub const BUTTON_EXPIRED: &str = "Кнопка устарела. Повторите команду.";
 

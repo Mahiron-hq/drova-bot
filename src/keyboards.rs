@@ -18,22 +18,22 @@ fn name(s: &SubRow) -> String {
     clip(&s.station.name, 40)
 }
 
-pub fn list(subs: &[SubRow]) -> Inline {
+pub fn list(subs: &[SubRow], page: usize) -> Inline {
     let mut rows: Inline = subs
         .iter()
         .enumerate()
         .map(|(i, s)| {
             vec![Button::cb(
-                format!("{}. {}", i + 1, name(s)),
+                format!("{}. {}", page * texts::LIST_PAGE + i + 1, name(s)),
                 format!("c:{}", s.id),
             )]
         })
         .collect();
-    rows.push(vec![Button::cb("🔄 Обновить", "l:r")]);
+    rows.push(vec![Button::cb("🔄 Обновить", format!("l:r:{page}"))]);
     rows
 }
 
-pub fn card(s: &SubRow, merchant: bool) -> Inline {
+pub fn card(s: &SubRow, merchant: bool, page: usize) -> Inline {
     let mut rows = vec![
         vec![
             Button::cb("📜 История", format!("h:{}", s.id)),
@@ -60,7 +60,7 @@ pub fn card(s: &SubRow, merchant: bool) -> Inline {
         "🌐 Открыть на drova.io",
         station_url(&s.station.uuid),
     )]);
-    rows.push(vec![Button::cb("« К списку", "l:b")]);
+    rows.push(vec![Button::cb("« К списку", format!("l:b:{page}"))]);
     rows
 }
 

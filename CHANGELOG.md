@@ -2,6 +2,25 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Admin alerts when the bot uses too much memory and when the previous run did not stop cleanly.
+
+### Changed
+
+- `/list` with more than 5 stations is split into several messages.
+- Updated dependencies: `serde` 1.0.230 (1.0.229 was yanked), `jiff` 1.1.1, `tokio` 1.54.2, `rustls` 0.23.49, `tracing` 0.1.45.
+
+### Fixed
+
+- Memory use no longer grows over days: the static build uses the `mimalloc` allocator.
+- A long `/list` was cut off.
+- The first start after a database migration could fail to read stations.
+- The "already taken" message lost its button to open the station.
+- A merchant could miss "session started" when another user's request refreshed the station.
+
 ## [2.0.1] - 2026-12-08
 
 ### Security

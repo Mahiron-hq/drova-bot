@@ -205,4 +205,20 @@ mod tests {
         assert_eq!(retry_delay(0), 60);
         assert_eq!(retry_delay(100), 3600);
     }
+
+    #[tokio::test]
+    async fn drops_messages_it_cannot_deliver() {
+        let app = crate::app::test_app().await;
+        app.db.touch_user(1, 0).await.unwrap();
+        let msgs = [1, 2]
+            .map(|chat| crate::db::Outgoing::new("broadcast", chat, None, "x", None).unwrap());
+        app.db.enqueue_all(&msgs, now()).await.unwrap();
+        process(&app, &mut HashMap::new(), &mut 0).await.unwrap();
+        let reasons: Vec<String> =
+            sqlx::query_scalar("SELECT last_error FROM queue WHERE state = 'dropped' ORDER BY id")
+                .fetch_all(app.db.pool())
+                .await
+                .unwrap();
+        assert_eq!(reasons, ["test mode", "no such user"]);
+    }
 }

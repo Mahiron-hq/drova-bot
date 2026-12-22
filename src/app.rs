@@ -6,7 +6,7 @@ use anyhow::Result;
 use tokio::sync::{Mutex, Notify};
 
 use crate::config::Config;
-use crate::db::{Db, SubRow, UserRow};
+use crate::db::{Db, Outgoing, SubRow, UserRow};
 use crate::drova::{DESKTOP_PRODUCT, DESKTOP_TITLE, DrovaClient, Hardware};
 use crate::telegram::Telegram;
 use crate::texts::{self, SubView};
@@ -310,6 +310,19 @@ impl App {
         Ok(Some(texts::status(&views, now())))
     }
 
+    pub async fn alert_admins(&self, text: &str) {
+        let msgs: Vec<Outgoing> = self
+            .cfg
+            .admin_ids
+            .iter()
+            .filter_map(|id| Outgoing::new("admin", *id, None, text, None).ok())
+            .collect();
+        if let Err(e) = self.db.enqueue_all(&msgs, now()).await {
+            tracing::error!(error = %e, "cannot queue admin alert");
+        }
+        self.wake_queue();
+    }
+
     pub fn wake_queue(&self) {
         self.queue_wake.notify_one();
     }
@@ -317,4 +330,30 @@ impl App {
     pub fn share_link(&self, uuid: &str) -> String {
         format!("https://t.me/{}?start={uuid}", self.bot_username)
     }
+}
+
+#[cfg(test)]
+pub async fn test_app() -> Arc<App> {
+    #[allow(deprecated)]
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let cfg = Config {
+        bot_token: String::new(),
+        database_path: std::path::PathBuf::new(),
+        poll_interval: std::time::Duration::from_secs(30),
+        request_delay: std::time::Duration::ZERO,
+        http_timeout: std::time::Duration::from_secs(1),
+        poll_concurrency: 1,
+        log_level: tracing::Level::INFO,
+        admin_ids: vec![9],
+        allowed_chat_ids: None,
+        max_subs_user: 5,
+        max_subs_merchant: 20,
+        donate_text: None,
+        weekly_reminder_text: None,
+    };
+    // Empty allowlist: nothing leaves the test.
+    let tg = Telegram::new("1:test", Some(std::collections::HashSet::new())).unwrap();
+    let drova = DrovaClient::new(cfg.http_timeout).unwrap();
+    let db = crate::db::memory().await;
+    Arc::new(App::new(cfg, db, tg, drova, "test_bot".into()))
 }

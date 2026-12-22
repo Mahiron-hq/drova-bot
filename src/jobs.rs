@@ -11,6 +11,8 @@ use crate::texts;
 use crate::util::now;
 
 const PRUNE_EVERY: i64 = 86_400;
+/// The bot normally needs a few tens of megabytes.
+const MEMORY_ALERT_MB: u64 = 150;
 /// A missed weekly reminder is still sent if the bot was down for less than this.
 const WEEKLY_CATCH_UP: i64 = 86_400;
 
@@ -31,10 +33,19 @@ pub fn weekly_due(now: i64) -> Option<i64> {
 
 pub async fn run(app: Arc<App>, mut shutdown: watch::Receiver<bool>) {
     let mut next_prune = now() + 300;
+    let mut next_memory_alert = 0;
     loop {
         tokio::select! {
             () = tokio::time::sleep(Duration::from_secs(60)) => {}
             _ = shutdown.changed() => return,
+        }
+        if let Some(mb) = used_memory_mb()
+            && mb >= MEMORY_ALERT_MB
+            && now() >= next_memory_alert
+        {
+            next_memory_alert = now() + 86_400;
+            tracing::warn!(mb, "high memory use");
+            app.alert_admins(&texts::high_memory(mb)).await;
         }
         if let Err(e) = expired_mutes(&app).await {
             tracing::error!(error = format!("{e:#}"), "expired silence job failed");
@@ -60,6 +71,22 @@ pub async fn run(app: Arc<App>, mut shutdown: watch::Receiver<bool>) {
             }
         }
     }
+}
+
+fn used_memory_mb() -> Option<u64> {
+    parse_memory(&std::fs::read_to_string("/proc/self/status").ok()?)
+}
+
+/// Resident plus swapped memory from `/proc/<pid>/status`.
+fn parse_memory(status: &str) -> Option<u64> {
+    let kb = |name: &str| {
+        status
+            .lines()
+            .find_map(|l| l.strip_prefix(name))
+            .and_then(|v| v.split_whitespace().next())
+            .and_then(|v| v.parse::<u64>().ok())
+    };
+    Some((kb("VmRSS:")? + kb("VmSwap:").unwrap_or(0)) / 1024)
 }
 
 async fn expired_mutes(app: &App) -> Result<()> {
@@ -156,7 +183,14 @@ async fn weekly(app: &App) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::weekly_due;
+    use super::{parse_memory, weekly_due};
+
+    #[test]
+    fn memory_includes_swap() {
+        let status = "Name:\tx\nVmRSS:\t  204800 kB\nVmSwap:\t   51200 kB\n";
+        assert_eq!(parse_memory(status), Some(250));
+        assert_eq!(parse_memory("Name: x"), None);
+    }
 
     #[test]
     fn monday_evening_moscow() {
